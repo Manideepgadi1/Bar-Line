@@ -30,16 +30,29 @@ chown -R www-data:www-data $LOG_DIR
 
 # Step 2: Check Python version
 echo -e "${YELLOW}🐍 Checking Python version...${NC}"
-if ! command -v python3.11 &> /dev/null && ! command -v python3.10 &> /dev/null; then
-    echo -e "${RED}Python 3.10+ not found. Installing...${NC}"
+PYTHON_CMD=""
+if command -v python3.12 &> /dev/null; then
+    PYTHON_CMD="python3.12"
+elif command -v python3.11 &> /dev/null; then
+    PYTHON_CMD="python3.11"
+elif command -v python3.10 &> /dev/null; then
+    PYTHON_CMD="python3.10"
+elif command -v python3.9 &> /dev/null; then
+    PYTHON_CMD="python3.9"
+elif command -v python3 &> /dev/null; then
+    PYTHON_CMD="python3"
+else
+    echo -e "${RED}Python 3.9+ not found. Installing...${NC}"
     apt update
-    apt install -y python3.11 python3.11-venv python3-pip
+    apt install -y python3 python3-venv python3-pip
+    PYTHON_CMD="python3"
 fi
+echo -e "${GREEN}Using: $PYTHON_CMD${NC}"
 
 # Step 3: Create virtual environment
 echo -e "${YELLOW}📦 Creating virtual environment...${NC}"
 if [ ! -d "$VENV_DIR" ]; then
-    python3 -m venv $VENV_DIR
+    $PYTHON_CMD -m venv $VENV_DIR
     chown -R www-data:www-data $VENV_DIR
 fi
 
