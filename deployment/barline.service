@@ -1,0 +1,24 @@
+[Unit]
+Description=Barline Financial Dashboard - FastAPI Backend
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/barline/backend
+Environment="PATH=/var/www/barline/.venv/bin"
+ExecStart=/var/www/barline/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8002 --workers 2
+Restart=always
+RestartSec=10
+
+# Security
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Logging
+StandardOutput=append:/var/log/barline/access.log
+StandardError=append:/var/log/barline/error.log
+
+[Install]
+WantedBy=multi-user.target
