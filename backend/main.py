@@ -148,7 +148,6 @@ async def get_index_data(index_name: str, years: Optional[int] = Query(default=N
         window_sum = 0.0
         window_size = 36  # 3 years of monthly data
         rolling_avgs: List[Optional[float]] = []
-        price_to_ma_ratios: List[Optional[float]] = []
 
         for row in data:
             window.append(row.price)
@@ -158,34 +157,11 @@ async def get_index_data(index_name: str, years: Optional[int] = Query(default=N
                 window_sum -= oldest
 
             avg_value: Optional[float] = None
-            ratio: Optional[float] = None
             
             if len(window) == window_size:
                 avg_value = round(float(window_sum / window_size), 2)
-                if avg_value > 0:
-                    ratio = float(row.price / avg_value)
 
             rolling_avgs.append(avg_value)
-            price_to_ma_ratios.append(ratio)
-
-        # Normalize using inverted Price/MA ratio approach
-        # When price is high relative to MA (ratio > 1), normalized value should be LOW
-        # When price is low relative to MA (ratio < 1), normalized value should be HIGH
-        valid_ratios = [r for r in price_to_ma_ratios if r is not None]
-        if valid_ratios:
-            min_ratio = min(valid_ratios)
-            max_ratio = max(valid_ratios)
-            denominator = (max_ratio - min_ratio) or 1
-            normalized_avgs: List[Optional[float]] = []
-            for ratio in price_to_ma_ratios:
-                if ratio is None:
-                    normalized_avgs.append(None)
-                    continue
-                # Inverted normalization: high ratio = low score
-                normalized_value = 1.0 - float((ratio - min_ratio) / denominator)
-                normalized_avgs.append(round(normalized_value, 4))
-        else:
-            normalized_avgs = [None] * len(price_to_ma_ratios)
 
         # Calculate 4-year forward profit percentage for each point
         months_forward = 48  # 4 years * 12 months
@@ -199,6 +175,24 @@ async def get_index_data(index_name: str, years: Optional[int] = Query(default=N
             else:
                 profit_4yr.append(None)
 
+        # Calculate 4-year rank percentile based on profit_4yr
+        # Filter valid profit values and calculate percentile for each
+        valid_profits = [p for p in profit_4yr if p is not None]
+        rank_percentiles: List[Optional[float]] = []
+        
+        if valid_profits:
+            for profit in profit_4yr:
+                if profit is None:
+                    rank_percentiles.append(None)
+                else:
+                    # Count how many values are less than or equal to current profit
+                    rank = sum(1 for p in valid_profits if p <= profit)
+                    # Calculate percentile (0-1 scale)
+                    percentile = (rank - 1) / (len(valid_profits) - 1) if len(valid_profits) > 1 else 0.5
+                    rank_percentiles.append(round(percentile, 4))
+        else:
+            rank_percentiles = [None] * len(profit_4yr)
+
         structured_rows = [
             (
                 row.date,
@@ -207,11 +201,11 @@ async def get_index_data(index_name: str, years: Optional[int] = Query(default=N
                     "originalDate": row.original_date,
                     "price": row.price,
                     "threeYearAvg": avg,
-                    "threeYearAvgNormalized": norm,
+                    "threeYearAvgNormalized": percentile,
                     "profit4yr": profit_4yr[idx]
                 }
             )
-            for idx, (row, avg, norm) in enumerate(zip(data, rolling_avgs, normalized_avgs))
+            for idx, (row, avg, percentile) in enumerate(zip(data, rolling_avgs, rank_percentiles))
         ]
 
         if years:
